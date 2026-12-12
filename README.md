@@ -4,6 +4,7 @@
 **Team Name:** The Fighting Mongooses
 
 - Christopher Hammer
+- Sharif Islam
 
 ## 1. Project Overview
 
