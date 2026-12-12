@@ -106,9 +106,16 @@ static void update_tlb(int page_number, int frame_number)
 
 static void invalidate_tlb(int page_number)
 {
-    /* TODO: Invalidate ALL entries mapping the evicted page. */
-    (void)page_number;
+    for (int i = 0; i < TLB_SIZE; i++) {
+        if (tlb[i].valid && tlb[i].page_number == page_number) {
+            tlb[i].valid = 0;
+            tlb[i].page_number = -1;
+            tlb[i].frame_number = -1;
+            tlb[i].insertion_order = 0;
+        }
+    }
 }
+
 
 static int search_page_table(int page_number)
 {
@@ -129,22 +136,31 @@ static void load_page(int page_number, int frame_number)
 
 static void update_lru(int page_number)
 {
-    /* TODO: Increment access_clock and record this page's
-     * latest reference in last_access[page_number].
-     * Called once for EVERY logical address, including TLB hits.
-     */
-    (void)page_number;
+    access_clock++;
+    last_access[page_number] = access_clock;
 }
 
 static int lru_page_replacement(void)
 {
-    /* TODO: Only called when all 64 frames are occupied.
-     * 1. Find resident page with smallest last_access value.
-     * 2. Invalidate its page-table entry and all TLB mappings.
-     * 3. Return its frame for reuse.
-     * Do not choose the oldest-loaded page (that would be FIFO).
-     */
-    return -1;
+    int victim_frame = 0;
+    int victim_page = frame_to_page[0];
+    unsigned long long min_time = last_access[victim_page];
+
+    for (int f = 1; f < NUM_FRAMES; f++) {
+        int page = frame_to_page[f];
+        if (last_access[page] < min_time) {
+            min_time = last_access[page];
+            victim_frame = f;
+            victim_page = page;
+        }
+    }
+
+    page_table[victim_page].valid = 0;
+    page_table[victim_page].frame_number = -1;
+    invalidate_tlb(victim_page);
+    frame_to_page[victim_frame] = -1;
+
+    return victim_frame;
 }
 
 static int handle_page_fault(int page_number)
