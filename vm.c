@@ -161,19 +161,44 @@ static void invalidate_tlb(int page_number)
 
 static int search_page_table(int page_number)
 {
-    /* TODO: Return resident frame, or -1 if page is absent. */
-    (void)page_number;
+    if (page_number < 0 || page_number >= NUM_PAGES) {
+        return -1;
+    }
+
+    if (page_table[page_number].valid) {
+        return page_table[page_number].frame_number;
+    }
+
     return -1;
 }
 
 static void load_page(int page_number, int frame_number)
 {
-    /* TODO: Seek to page_number * PAGE_SIZE in backing_store,
-     * then read exactly PAGE_SIZE bytes into physical_memory
-     * starting at frame_number * PAGE_SIZE. Check for errors.
-     */
-    (void)page_number;
-    (void)frame_number;
+    long backing_store_offset = (long)page_number * PAGE_SIZE;
+    long physical_memory_offset = (long)frame_number * PAGE_SIZE;
+
+    if (fseek(backing_store, backing_store_offset, SEEK_SET) != 0) {
+        perror("Error seeking backing store");
+        exit(EXIT_FAILURE);
+    }
+
+    size_t bytes_read = fread(
+        &physical_memory[physical_memory_offset],
+        sizeof(int8_t),
+        PAGE_SIZE,
+        backing_store
+    );
+
+    if (bytes_read != PAGE_SIZE) {
+        if (ferror(backing_store)) {
+            perror("Error reading backing store");
+        } else {
+            fprintf(stderr, "Unexpected end of backing store while loading page %d\n",
+                    page_number);
+        }
+
+        exit(EXIT_FAILURE);
+    }
 }
 
 static void update_lru(int page_number)
@@ -207,16 +232,31 @@ static int lru_page_replacement(void)
 
 static int handle_page_fault(int page_number)
 {
-    /* TODO:
-     * 1. Increment page_faults.
-     * 2. Use next_free_frame while free frames remain;
-     *    otherwise call lru_page_replacement().
-     * 3. Load the page from backing_store.
-     * 4. Update page_table and frame_to_page.
-     * 5. Return selected frame number.
-     */
-    (void)page_number;
-    return -1;
+    page_faults++;
+
+    int frame_number;
+
+    /* Use an unused frame if one is available. */
+    if (next_free_frame < NUM_FRAMES) {
+        frame_number = next_free_frame;
+        next_free_frame++;
+    }
+    else {
+        /* Physical memory is full: replace the LRU page. */
+        frame_number = lru_page_replacement();
+    }
+
+    /* Load the requested page into the selected frame. */
+    load_page(page_number, frame_number);
+
+    /* Update the page table. */
+    page_table[page_number].frame_number = frame_number;
+    page_table[page_number].valid = 1;
+
+    /* Update the frame-to-page mapping. */
+    frame_to_page[frame_number] = page_number;
+
+    return frame_number;
 }
 
 static int translate_address(int logical_address)
