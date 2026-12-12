@@ -1,5 +1,10 @@
 # CS3600-001-F26-Project-3-Virtual-Memory-Manager
 
+## Team Members
+**Team Name:** The Fighting Mongooses
+
+- Christopher Hammer
+
 ## 1. Project Overview
 
 In this project, you will design and implement a **Virtual Memory Manager** in C that simulates how an operating system translates logical addresses into physical addresses.

@@ -3,7 +3,7 @@
  * Physical memory: 64 frames; TLB: 16 entries
  * TLB replacement: FIFO; physical page replacement: LRU
  *
- * Team Name:
+ * Team Name: The Fighting Mongooses
  *
  * Complete the TODO functions. This starter intentionally does not
  * implement address translation or replacement algorithms.
@@ -66,23 +66,41 @@ static void print_statistics(void);
 
 static void initialize_memory(void)
 {
-    /* TODO: Initialize all page-table entries, TLB entries,
-     * frame_to_page, last_access, clocks, and counters.
-     */
+    for (int i = 0; i < NUM_PAGES; i++) {
+        page_table[i].frame_number = -1;
+        page_table[i].valid = 0;
+        last_access[i] = 0;
+    }
+
+    for (int i = 0; i < TLB_SIZE; i++) {
+        tlb[i].page_number = -1;
+        tlb[i].frame_number = -1;
+        tlb[i].valid = 0;
+        tlb[i].insertion_order = 0;
+    }
+
+    for (int i = 0; i < NUM_FRAMES; i++) {
+        frame_to_page[i] = -1;
+    }
+
+    memset(physical_memory, 0, sizeof(physical_memory));
+
+    access_clock = 0;
+    tlb_insertion_clock = 0;
+    next_free_frame = 0;
+    total_addresses = 0;
+    page_faults = 0;
+    tlb_hits = 0;
 }
 
 static int get_page_number(int logical_address)
 {
-    /* TODO: Extract the upper eight bits. */
-    (void)logical_address;
-    return -1;
+    return (logical_address >> 8) & 0xFF;
 }
 
 static int get_offset(int logical_address)
 {
-    /* TODO: Extract the lower eight bits. */
-    (void)logical_address;
-    return -1;
+    return logical_address & 0xFF;
 }
 
 static int search_tlb(int page_number)
@@ -163,28 +181,58 @@ static int handle_page_fault(int page_number)
 
 static int translate_address(int logical_address)
 {
-    /* TODO:
-     * 1. Extract page number and offset.
-     * 2. Search TLB. Count a hit only for a valid TLB match.
-     * 3. On a miss, check page table, then handle page fault
-     *    if absent. Insert resolved mapping into TLB.
-     * 4. Update LRU ONCE for this reference, regardless of
-     *    whether the translation was a TLB hit or page fault.
-     * 5. Compute physical address, read signed 8-bit value.
-     * 6. Print exactly:
-     *    Logical Address: N, Physical Address: N, Value: N
-     * 7. Return physical address.
-     */
-    (void)logical_address;
-    return -1;
+    int page_number = get_page_number(logical_address);
+    int offset = get_offset(logical_address);
+    if (page_number < 0 || page_number >= NUM_PAGES ||
+        offset < 0 || offset >= PAGE_SIZE) {
+        fprintf(stderr, "Invalid decoded address (%d -> p=%d, d=%d)\n",
+                logical_address, page_number, offset);
+        exit(EXIT_FAILURE);
+    }
+
+    int frame_number = search_tlb(page_number);
+    if (frame_number != -1) {
+        tlb_hits++;
+    } else {
+        frame_number = search_page_table(page_number);
+        if (frame_number == -1) {
+            frame_number = handle_page_fault(page_number);
+        }
+        update_tlb(page_number, frame_number);
+    }
+
+    if (frame_number < 0 || frame_number >= NUM_FRAMES) {
+        fprintf(stderr, "Invalid frame number %d for page %d\n",
+                frame_number, page_number);
+        exit(EXIT_FAILURE);
+    }
+
+    update_lru(page_number);
+
+    int physical_address = (frame_number * PAGE_SIZE) + offset;
+    int8_t value = physical_memory[physical_address];
+    printf("Logical Address: %d, Physical Address: %d, Value: %d\n",
+           logical_address, physical_address, (int)value);
+
+    return physical_address;
 }
 
 static void print_statistics(void)
 {
-    /* TODO: Print total_addresses, page_faults, page-fault
-     * rate, tlb_hits, and TLB-hit rate. Use two decimals for
-     * percentages and handle zero addresses safely.
-     */
+    double page_fault_rate = (total_addresses > 0)
+        ? ((double)page_faults / (double)total_addresses) * 100.0
+        : 0.0;
+    double tlb_hit_rate = (total_addresses > 0)
+        ? ((double)tlb_hits / (double)total_addresses) * 100.0
+        : 0.0;
+
+    printf("\n========== Performance Statistics ==========\n\n");
+    printf("Total Addresses: %llu\n", total_addresses);
+    printf("Page Faults: %llu\n", page_faults);
+    printf("Page Fault Rate: %.2f%%\n", page_fault_rate);
+    printf("TLB Hits: %llu\n", tlb_hits);
+    printf("TLB Hit Rate: %.2f%%\n\n", tlb_hit_rate);
+    printf("============================================\n");
 }
 
 int main(int argc, char *argv[])
